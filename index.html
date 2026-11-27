@@ -1,0 +1,842 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f5f2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Tasks">
+<meta name="description" content="A simple task list with checkboxes and markdown.">
+<title>Tasks</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<style>
+  :root {
+    --bg: #f6f5f2; --card: #fff; --fg: #1d1d1f; --muted: #75757b; --border: #e4e2dc;
+    --accent: #3b6ef5; --soft: #efede8; --mark: #fff1a8; --danger: #d93a3a;
+    --shadow: 0 1px 2px rgba(0,0,0,.04), 0 2px 10px rgba(0,0,0,.04);
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --fs: 18px;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121214; --card: #1c1c1f; --fg: #ececef; --muted: #9a9aa3; --border: #2d2d33;
+      --accent: #7097ff; --soft: #26262c; --mark: #6b5a12; --shadow: none; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121214; --card: #1c1c1f; --fg: #ececef; --muted: #9a9aa3; --border: #2d2d33;
+    --accent: #7097ff; --soft: #26262c; --mark: #6b5a12; --shadow: none; color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; min-height: 100dvh; background: var(--bg); color: var(--fg);
+    font-family: var(--font); font-size: var(--fs); line-height: 1.45;
+  }
+  button { font: inherit; color: inherit; }
+  .app {
+    max-width: 720px; margin: 0 auto;
+    padding: 0 max(16px, env(safe-area-inset-right)) calc(40px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
+
+  /* Header */
+  header {
+    position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 4px;
+    padding: calc(env(safe-area-inset-top) + 10px) 0 10px;
+    background: color-mix(in srgb, var(--bg) 85%, transparent);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  }
+  #title {
+    flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: inherit;
+    font: inherit; font-weight: 700; font-size: clamp(24px, 1.5em, 36px); padding: 2px 0; border-radius: 8px;
+  }
+  #title:focus { background: var(--soft); padding-inline: 8px; }
+  .icon-btn {
+    flex: none; width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent;
+    color: var(--muted); display: grid; place-items: center; cursor: pointer; font-family: var(--ui);
+  }
+  .icon-btn:hover { background: var(--soft); color: var(--fg); }
+  .icon-btn svg { width: 22px; height: 22px; }
+
+  /* Composer */
+  .composer {
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow);
+    padding: 4px 4px 4px 14px; margin-top: 4px;
+  }
+  .composer:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+  .composer .row { display: flex; align-items: flex-end; gap: 6px; }
+  textarea {
+    display: block; width: 100%; resize: none; overflow: hidden; border: 0; outline: none; background: transparent;
+    color: inherit; font: inherit; font-size: max(16px, 1em); line-height: 1.4; padding: 9px 0;
+  }
+  textarea::placeholder { color: var(--muted); }
+  .add {
+    flex: none; width: 44px; height: 44px; border: 0; border-radius: 12px; cursor: pointer;
+    background: var(--accent); color: #fff; display: grid; place-items: center;
+  }
+  .add svg { width: 22px; height: 22px; }
+  .toolbar { display: none; flex-wrap: wrap; gap: 2px; padding: 2px 0 4px; font-family: var(--ui); }
+  .composer:focus-within .toolbar, .task.editing .toolbar { display: flex; }
+  .toolbar button {
+    min-width: 38px; height: 36px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent;
+    color: var(--muted); font-size: 16px; cursor: pointer; display: grid; place-items: center;
+  }
+  .toolbar button:hover { background: var(--soft); color: var(--fg); }
+  .toolbar svg { width: 18px; height: 18px; }
+
+  /* Filters */
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 16px 0 4px; font-family: var(--ui); font-size: 15px; }
+  .seg { display: inline-flex; background: var(--soft); border-radius: 11px; padding: 3px; gap: 2px; }
+  .seg button {
+    border: 0; background: transparent; border-radius: 8px; padding: 6px 12px; min-height: 34px;
+    cursor: pointer; color: var(--muted); font-size: 15px;
+  }
+  .seg button[aria-pressed="true"] { background: var(--card); color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,.12); font-weight: 600; }
+  .seg .n { opacity: .6; font-weight: 400; margin-left: 3px; font-variant-numeric: tabular-nums; }
+  .link-btn { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 8px 4px; font-size: 15px; }
+  .link-btn:hover:not(:disabled) { color: var(--danger); }
+  .link-btn:disabled { opacity: .4; cursor: default; }
+
+  /* Tasks */
+  #list { list-style: none; margin: 0; padding: 0; }
+  .task {
+    position: relative; display: flex; align-items: flex-start; gap: 4px; margin: 8px 0; padding: 10px 6px 10px 0;
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow);
+  }
+  .task.dragging { z-index: 2; box-shadow: 0 8px 28px rgba(0,0,0,.18); transform: scale(1.015); border-color: var(--accent); }
+  .task.new { animation: pop .35s ease; }
+  @keyframes pop { from { transform: scale(.97); opacity: 0; } }
+  .handle {
+    flex: none; width: 26px; align-self: stretch; margin: -10px 0; border: 0; padding: 0; background: none;
+    color: var(--muted); opacity: .45; cursor: grab; touch-action: none; display: grid; place-items: center;
+  }
+  .handle svg { width: 14px; height: 20px; }
+  .dragging .handle { cursor: grabbing; }
+  .check { position: relative; flex: none; width: 1.6em; height: 1.45em; display: grid; place-items: center; cursor: pointer; }
+  .check::before { content: ""; position: absolute; inset: -12px -8px; }
+  .check input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+  .check span {
+    width: 1.2em; height: 1.2em; border: 2px solid color-mix(in srgb, var(--muted) 70%, transparent); border-radius: 50%;
+    display: grid; place-items: center; transition: background .15s, border-color .15s, transform .15s;
+  }
+  .check:active span { transform: scale(.9); }
+  .check input:checked + span { background: var(--accent); border-color: var(--accent); }
+  .check input:checked + span::after {
+    content: ""; width: .3em; height: .58em; border: solid #fff; border-width: 0 .13em .13em 0;
+    transform: translateY(-.06em) rotate(45deg);
+  }
+  .check input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .body { flex: 1; min-width: 0; padding: 0 4px; cursor: text; overflow-wrap: anywhere; }
+  .task.done .body { color: var(--muted); }
+  body.strike .task.done:not(.editing) .body > :not(pre) { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 70%, transparent); }
+  .del {
+    flex: none; width: 36px; height: 36px; margin: -6px 0; border: 0; border-radius: 10px; background: none;
+    color: var(--muted); cursor: pointer; display: grid; place-items: center; opacity: .55;
+  }
+  .del:hover { opacity: 1; color: var(--danger); background: var(--soft); }
+  .del svg { width: 18px; height: 18px; }
+  @media (hover: hover) {
+    .task .del { opacity: 0; }
+    .task:hover .del, .task .del:focus-visible { opacity: .6; }
+  }
+  .task.editing .handle, .task.editing .del { visibility: hidden; }
+  .task.editing { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+  .task.editing .body { cursor: auto; }
+  .task.editing textarea { padding: 0; min-height: 1.4em; }
+  .edit-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; font-family: var(--ui); font-size: 15px; }
+  .hint { margin-right: auto; color: var(--muted); font-size: 13px; }
+  @media (hover: none) { .hint { display: none; } }
+  .btn { border: 0; border-radius: 10px; padding: 8px 14px; min-height: 38px; cursor: pointer; background: var(--soft); font-size: 15px; }
+  .btn.primary { background: var(--accent); color: #fff; font-weight: 600; }
+
+  .empty { text-align: center; color: var(--muted); padding: 48px 16px; font-family: var(--ui); font-size: 16px; }
+  .empty b { display: block; font-size: 40px; margin-bottom: 6px; font-weight: 400; }
+  .foot { text-align: center; color: var(--muted); font-family: var(--ui); font-size: 14px; margin-top: 18px; }
+
+  /* Markdown */
+  .md > * { margin: 0; }
+  .md > * + * { margin-top: .35em; }
+  .md ul, .md ol { padding-left: 1.25em; }
+  .md li + li { margin-top: .12em; }
+  .md li.cl { list-style: none; margin-left: -1.25em; display: flex; gap: .45em; align-items: flex-start; }
+  .md li.cl input { flex: none; width: 1em; height: 1em; margin: .22em 0 0; accent-color: var(--accent); cursor: pointer; }
+  .md li.cl.on > span { color: var(--muted); text-decoration: line-through; }
+  .md .h { font-weight: 700; line-height: 1.25; }
+  .md .h1 { font-size: 1.35em; } .md .h2 { font-size: 1.18em; } .md .h3 { font-size: 1.05em; }
+  .md code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .86em; background: var(--soft); padding: .1em .35em; border-radius: 5px; }
+  .md pre { background: var(--soft); padding: .6em .8em; border-radius: 8px; overflow-x: auto; }
+  .md pre code { background: none; padding: 0; }
+  .md blockquote { border-left: 3px solid var(--border); padding-left: .7em; color: var(--muted); }
+  .md a { color: var(--accent); text-underline-offset: 2px; }
+  .md mark { background: var(--mark); color: inherit; padding: 0 .15em; border-radius: 3px; }
+  .md hr { border: 0; border-top: 1px solid var(--border); }
+
+  /* Settings */
+  dialog {
+    width: 100%; max-width: 560px; max-height: 88dvh; margin: auto auto 0; padding: 0; border: 0;
+    border-radius: 22px 22px 0 0; background: var(--card); color: var(--fg);
+    font-family: var(--ui); font-size: 16px; line-height: 1.4; overflow: auto; overscroll-behavior: contain;
+  }
+  dialog[open] { animation: up .25s ease; }
+  @keyframes up { from { transform: translateY(40px); opacity: 0; } }
+  dialog::backdrop { background: rgba(0,0,0,.35); }
+  @media (min-width: 640px) { dialog { margin: auto; border-radius: 22px; } }
+  .sheet { padding: 8px 20px calc(24px + env(safe-area-inset-bottom)); }
+  .sheet-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 10px 0; background: var(--card); }
+  .sheet h2 { margin: 0; font-size: 20px; }
+  .sheet h3 { margin: 20px 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); display: flex; justify-content: space-between; }
+  .fonts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .fonts button {
+    text-align: left; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--border); background: var(--bg);
+    cursor: pointer; line-height: 1.2;
+  }
+  .fonts button .aa { display: block; font-size: 24px; }
+  .fonts button .nm { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; font-family: var(--ui); }
+  .fonts button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .size-row { display: flex; align-items: center; gap: 12px; }
+  .size-row input { flex: 1; accent-color: var(--accent); height: 32px; }
+  .preview { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--bg); font-family: var(--font); font-size: var(--fs); }
+  .sheet .seg { display: flex; } .sheet .seg button { flex: 1; }
+  .opt { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .opt:last-child { border-bottom: 0; }
+  .opt input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+  .cheat { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .cheat td { padding: 6px 4px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .cheat td:first-child { font-family: ui-monospace, Menlo, monospace; color: var(--muted); white-space: nowrap; padding-right: 12px; }
+  .data { display: flex; flex-wrap: wrap; gap: 8px; }
+  .muted { color: var(--muted); font-size: 14px; }
+
+  /* Toast */
+  #toast {
+    position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translate(-50%, calc(100% + 40px)); visibility: hidden;
+    display: flex; align-items: center; gap: 14px; padding: 10px 10px 10px 18px; border-radius: 14px;
+    background: #2a2a2e; color: #fff; font-family: var(--ui); font-size: 15px; box-shadow: 0 8px 30px rgba(0,0,0,.25);
+    transition: transform .25s ease, visibility .25s; z-index: 20; max-width: calc(100vw - 32px);
+  }
+  #toast.show { transform: translate(-50%, 0); visibility: visible; }
+  #toast button { border: 0; background: rgba(255,255,255,.14); color: #fff; border-radius: 9px; padding: 6px 12px; font-weight: 600; cursor: pointer; }
+  #toast:not(:has(button)) { padding-right: 18px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <input id="title" aria-label="List title" maxlength="60" autocomplete="off" spellcheck="false">
+    <button class="icon-btn" id="openSettings" aria-label="Settings" title="Settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+    </button>
+  </header>
+
+  <form class="composer" id="composer" autocomplete="off">
+    <div class="row">
+      <textarea id="new" rows="1" placeholder="Add a task…" aria-label="New task" enterkeyhint="enter"></textarea>
+      <button class="add" type="submit" aria-label="Add task">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </div>
+    <div class="toolbar"></div>
+  </form>
+
+  <div class="bar">
+    <div class="seg" id="filters" role="group" aria-label="Show">
+      <button type="button" data-f="all">All<span class="n"></span></button>
+      <button type="button" data-f="active">To do<span class="n"></span></button>
+      <button type="button" data-f="done">Done<span class="n"></span></button>
+    </div>
+    <button type="button" class="link-btn" id="clearDone">Clear done</button>
+  </div>
+
+  <ul id="list" aria-label="Tasks"></ul>
+  <div class="empty" id="empty" hidden></div>
+  <div class="foot" id="foot"></div>
+</div>
+
+<dialog id="settings" aria-label="Settings">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2>Settings</h2>
+      <button class="icon-btn" id="closeSettings" aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+
+    <h3>Font</h3>
+    <div class="fonts" id="fonts"></div>
+
+    <h3><span>Text size</span><span id="sizeOut"></span></h3>
+    <div class="size-row">
+      <span style="font-size:14px">A</span>
+      <input type="range" id="size" min="13" max="32" step="1" aria-label="Text size">
+      <span style="font-size:26px">A</span>
+    </div>
+    <div class="preview md" id="preview"></div>
+
+    <h3>Theme</h3>
+    <div class="seg" id="theme" role="group" aria-label="Theme">
+      <button type="button" data-v="auto">Auto</button>
+      <button type="button" data-v="light">Light</button>
+      <button type="button" data-v="dark">Dark</button>
+    </div>
+
+    <h3>Options</h3>
+    <label class="opt">Cross out completed tasks <input type="checkbox" data-pref="strike"></label>
+    <label class="opt">Move completed tasks to the bottom <input type="checkbox" data-pref="doneBottom"></label>
+    <label class="opt">Add new tasks at the top <input type="checkbox" data-pref="newOnTop"></label>
+
+    <h3>Markdown</h3>
+    <table class="cheat">
+      <tr><td>**bold**</td><td><b>bold</b></td></tr>
+      <tr><td>*italic*</td><td><i>italic</i></td></tr>
+      <tr><td>~~strike~~</td><td><s>strike</s></td></tr>
+      <tr><td>==highlight==</td><td><mark style="background:var(--mark);color:inherit">highlight</mark></td></tr>
+      <tr><td>`code`</td><td><code>code</code></td></tr>
+      <tr><td>[text](https://…)</td><td>link (plain URLs work too)</td></tr>
+      <tr><td># Heading</td><td>heading (#, ##, ###)</td></tr>
+      <tr><td>- item</td><td>bullet list (1. for numbered)</td></tr>
+      <tr><td>- [ ] step</td><td>checklist inside a task</td></tr>
+      <tr><td>&gt; quote</td><td>quote</td></tr>
+    </table>
+    <p class="muted">Tap a task to edit it. Shift+Enter adds a new line; lists continue automatically.</p>
+
+    <h3>Your data</h3>
+    <div class="data">
+      <button type="button" class="btn" id="copyMd">Copy as Markdown</button>
+      <button type="button" class="btn" id="exportJson">Export backup</button>
+      <button type="button" class="btn" id="importJson">Import backup</button>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+    </div>
+    <p class="muted">Tasks are stored in this browser on this device. Use Export and Import to move them to another device.</p>
+  </div>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const STORE = 'tasks.v1', PREFS = 'tasks.prefs.v1';
+
+  const FONTS = {
+    system:   { label: 'System',      css: 'var(--ui)' },
+    inter:    { label: 'Inter',       css: '"Inter", system-ui, sans-serif', g: 'Inter:wght@400;600;700' },
+    rounded:  { label: 'Nunito',      css: '"Nunito", ui-rounded, system-ui, sans-serif', g: 'Nunito:ital,wght@0,400;0,700;1,400' },
+    serif:    { label: 'Lora',        css: '"Lora", Georgia, serif', g: 'Lora:ital,wght@0,400;0,700;1,400' },
+    classic:  { label: 'Georgia',     css: 'Georgia, "Times New Roman", serif' },
+    mono:     { label: 'JetBrains Mono', css: '"JetBrains Mono", ui-monospace, Menlo, monospace', g: 'JetBrains+Mono:ital,wght@0,400;0,700;1,400', scale: 0.92 },
+    legible:  { label: 'Atkinson Hyperlegible', css: '"Atkinson Hyperlegible", system-ui, sans-serif', g: 'Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400' },
+    hand:     { label: 'Caveat (handwriting)', css: '"Caveat", "Bradley Hand", cursive', g: 'Caveat:wght@400;700', scale: 1.25 },
+  };
+
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  let tasks = load(STORE, []);
+  if (!Array.isArray(tasks)) tasks = [];
+  const prefs = Object.assign(
+    { title: 'Tasks', font: 'system', size: 18, theme: 'auto', strike: true, doneBottom: true, newOnTop: false, filter: 'all' },
+    load(PREFS, {}),
+  );
+  const save = () => localStorage.setItem(STORE, JSON.stringify(tasks));
+  const savePrefs = () => localStorage.setItem(PREFS, JSON.stringify(prefs));
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const byId = id => tasks.find(t => t.id === id);
+
+  if (!tasks.length && !localStorage.getItem(STORE)) {
+    tasks = [
+      { id: uid(), text: 'Welcome! Tap the circle to **check off** a task', done: false },
+      { id: uid(), text: 'Tap any task to edit it. Markdown works: *italic*, ~~strike~~, ==highlight==, `code`', done: false },
+      { id: uid(), text: 'Groceries\n- [x] Coffee\n- [ ] Eggs\n- [ ] Bread', done: false },
+      { id: uid(), text: 'Change the font and text size in Settings (top right)', done: false },
+      { id: uid(), text: 'Drag the ⋮⋮ handle to reorder', done: true },
+    ];
+    save();
+  }
+
+  /* ---------- Markdown ---------- */
+  const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const emph = s => s
+    .replace(/\*\*(?=\S)(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/__(?=\S)(.+?)__/g, '<strong>$1</strong>')
+    .replace(/~~(?=\S)(.+?)~~/g, '<del>$1</del>')
+    .replace(/==(?=\S)(.+?)==/g, '<mark>$1</mark>')
+    .replace(/(^|[^*\w])\*(?=[^\s*])(.+?)\*(?![*\w])/g, '$1<em>$2</em>')
+    .replace(/(^|[^_\w])_(?=[^\s_])(.+?)_(?![_\w])/g, '$1<em>$2</em>');
+  const anchor = (href, html) => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${html}</a>`;
+
+  function inline(src) {
+    const held = [];
+    const hold = html => '\u0001' + (held.push(html) - 1) + '\u0002';
+    let s = src.replace(/`([^`]+)`/g, (_, c) => hold(`<code>${esc(c)}</code>`));
+    s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, text, url) =>
+      /^(https?:|mailto:)/i.test(url) ? hold(anchor(url, emph(esc(text)))) : m);
+    s = s.replace(/\bhttps?:\/\/[^\s<>"]+[^\s<>".,:;!?)\]'*_~]/g, url => hold(anchor(url, esc(url))));
+    s = emph(esc(s));
+    while (/\u0001\d+\u0002/.test(s)) s = s.replace(/\u0001(\d+)\u0002/g, (_, n) => held[n]);
+    return s;
+  }
+
+  function md(src) {
+    const lines = src.replace(/\r/g, '').split('\n');
+    let out = '', para = [], list = null, m;
+    const flushPara = () => { if (para.length) { out += '<p>' + para.map(inline).join('<br>') + '</p>'; para = []; } };
+    const flushList = () => { if (list) { out += `<${list.type}>${list.items.join('')}</${list.type}>`; list = null; } };
+    const flush = () => { flushPara(); flushList(); };
+    const item = (type, html) => {
+      flushPara();
+      if (list && list.type !== type) flushList();
+      (list ||= { type, items: [] }).items.push(html);
+    };
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (/^\s*```/.test(line)) {
+        flush();
+        const buf = [];
+        while (++i < lines.length && !/^\s*```/.test(lines[i])) buf.push(lines[i]);
+        out += `<pre><code>${esc(buf.join('\n'))}</code></pre>`;
+      } else if ((m = line.match(/^(#{1,3})\s+(.*)$/))) {
+        flush(); out += `<div class="h h${m[1].length}">${inline(m[2])}</div>`;
+      } else if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
+        flush(); out += '<hr>';
+      } else if ((m = line.match(/^\s*[-*+]\s+\[([ xX])\](?:\s+(.*))?$/))) {
+        const on = m[1] !== ' ';
+        item('ul', `<li class="cl${on ? ' on' : ''}"><input type="checkbox" data-line="${i}"${on ? ' checked' : ''} aria-label="Step"><span>${inline(m[2] || '')}</span></li>`);
+      } else if ((m = line.match(/^\s*[-*+]\s+(.*)$/))) {
+        item('ul', `<li>${inline(m[1])}</li>`);
+      } else if ((m = line.match(/^\s*\d+[.)]\s+(.*)$/))) {
+        item('ol', `<li>${inline(m[1])}</li>`);
+      } else if ((m = line.match(/^>\s?(.*)$/))) {
+        flush();
+        const buf = [m[1]];
+        while (i + 1 < lines.length && (m = lines[i + 1].match(/^>\s?(.*)$/))) { buf.push(m[1]); i++; }
+        out += `<blockquote>${buf.map(inline).join('<br>')}</blockquote>`;
+      } else if (!line.trim()) {
+        flush();
+      } else {
+        flushList(); para.push(line);
+      }
+    }
+    flush();
+    return out || '<p>&nbsp;</p>';
+  }
+
+  /* ---------- Editor helpers (composer + inline edit) ---------- */
+  const ICONS = {
+    link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg>',
+    ul: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></svg>',
+    cl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="6" height="6" rx="1.5"/><path d="M4.5 7l1.2 1.2L8 6M12 7h9M3 15.5h6v.01M12 17h9"/><rect x="3" y="14" width="6" height="6" rx="1.5"/></svg>',
+  };
+  const TOOLBAR = [
+    ['bold', '<b>B</b>', 'Bold'], ['italic', '<i style="font-family:Georgia,serif">I</i>', 'Italic'],
+    ['strike', '<s>S</s>', 'Strikethrough'], ['hl', '<mark style="background:var(--mark);color:inherit;padding:0 3px;border-radius:3px">H</mark>', 'Highlight'],
+    ['code', '<span style="font-family:ui-monospace,Menlo,monospace;font-size:14px">&lt;/&gt;</span>', 'Code'],
+    ['link', ICONS.link, 'Link'], ['h', '<b>#</b>', 'Heading'], ['ul', ICONS.ul, 'Bullet list'], ['cl', ICONS.cl, 'Checklist'],
+  ].map(([a, html, t]) => `<button type="button" data-md="${a}" title="${t}" aria-label="${t}">${html}</button>`).join('');
+
+  const grow = ta => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
+
+  function insert(ta, text) {
+    ta.focus();
+    let ok = false;
+    try { ok = text ? document.execCommand('insertText', false, text) : document.execCommand('delete'); } catch {}
+    if (!ok) ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end');
+    grow(ta);
+  }
+  const lineBounds = (v, pos) => {
+    const start = v.lastIndexOf('\n', pos - 1) + 1;
+    const nl = v.indexOf('\n', pos);
+    return [start, nl === -1 ? v.length : nl];
+  };
+
+  function applyMd(ta, action) {
+    const s = ta.selectionStart, e = ta.selectionEnd, v = ta.value, sel = v.slice(s, e);
+    const wrap = mark => {
+      insert(ta, mark + sel + mark);
+      ta.setSelectionRange(s + mark.length, s + mark.length + sel.length);
+    };
+    const listLine = prefix => {
+      const [ls, le] = lineBounds(v, s), line = v.slice(ls, le);
+      if (!line.trim()) { ta.setSelectionRange(ls, le); insert(ta, prefix); }
+      else if (line.startsWith(prefix)) { ta.setSelectionRange(ls, ls + prefix.length); insert(ta, ''); }
+      else { ta.setSelectionRange(le, le); insert(ta, '\n' + prefix); }
+    };
+    switch (action) {
+      case 'bold': wrap('**'); break;
+      case 'italic': wrap('*'); break;
+      case 'strike': wrap('~~'); break;
+      case 'hl': wrap('=='); break;
+      case 'code': wrap('`'); break;
+      case 'link': {
+        const head = `[${sel || 'link'}](https://`;
+        insert(ta, head + ')');
+        ta.setSelectionRange(s + head.length, s + head.length);
+        break;
+      }
+      case 'h': {
+        const [ls, le] = lineBounds(v, s), m = v.slice(ls, le).match(/^#{1,3}\s*/);
+        ta.setSelectionRange(ls, ls + (m ? m[0].length : 0));
+        insert(ta, m ? '' : '# ');
+        break;
+      }
+      case 'ul': listLine('- '); break;
+      case 'cl': listLine('- [ ] '); break;
+    }
+    ta.focus();
+  }
+
+  // Enter submits; Shift+Enter is a newline; inside a list, Enter continues the list.
+  function setupEditor(ta, toolbar, submit) {
+    toolbar.innerHTML = TOOLBAR;
+    toolbar.addEventListener('mousedown', e => e.preventDefault());
+    toolbar.addEventListener('click', e => {
+      const b = e.target.closest('[data-md]');
+      if (b) applyMd(ta, b.dataset.md);
+    });
+    ta.addEventListener('input', () => grow(ta));
+    ta.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      if (e.metaKey || e.ctrlKey) return submit();
+      const v = ta.value, s = ta.selectionStart;
+      const [ls, le] = lineBounds(v, s);
+      const m = v.slice(ls, s).match(/^(\s*)([-*+] \[[ xX]\] |[-*+] |(\d+)([.)]) )(.*)$/);
+      if (!m || ta.selectionEnd !== s) return submit();
+      if (!m[5].trim() && !v.slice(s, le).trim()) {
+        ta.setSelectionRange(ls, le); insert(ta, '');   // empty item ends the list
+      } else {
+        const next = m[3] ? `${+m[3] + 1}${m[4]} ` : m[2].replace(/\[[xX]\]/, '[ ]');
+        insert(ta, '\n' + m[1] + next);
+      }
+    });
+    grow(ta);
+  }
+
+  /* ---------- Rendering ---------- */
+  const list = $('#list');
+  const HANDLE = '<svg viewBox="0 0 14 20" fill="currentColor"><circle cx="4" cy="4" r="1.6"/><circle cx="10" cy="4" r="1.6"/><circle cx="4" cy="10" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="4" cy="16" r="1.6"/><circle cx="10" cy="16" r="1.6"/></svg>';
+  const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
+
+  function visible() {
+    const f = prefs.filter;
+    let v = tasks.filter(t => f === 'all' || (f === 'done' ? t.done : !t.done));
+    if (prefs.doneBottom && f === 'all') v = [...v.filter(t => !t.done), ...v.filter(t => t.done)];
+    return v;
+  }
+
+  function itemEl(t) {
+    const li = document.createElement('li');
+    li.className = 'task' + (t.done ? ' done' : '');
+    li.dataset.id = t.id;
+    li.innerHTML =
+      `<button type="button" class="handle" aria-label="Drag to reorder" tabindex="-1">${HANDLE}</button>` +
+      `<label class="check"><input type="checkbox"${t.done ? ' checked' : ''} aria-label="Done"><span></span></label>` +
+      `<div class="body md">${md(t.text)}</div>` +
+      `<button type="button" class="del" aria-label="Delete task" title="Delete">${TRASH}</button>`;
+    return li;
+  }
+
+  function render(newId) {
+    list.textContent = '';
+    const v = visible();
+    for (const t of v) {
+      const li = itemEl(t);
+      if (t.id === newId) li.classList.add('new');
+      list.appendChild(li);
+    }
+    const done = tasks.filter(t => t.done).length, todo = tasks.length - done;
+    const counts = { all: tasks.length, active: todo, done };
+    for (const b of $('#filters').children) {
+      b.setAttribute('aria-pressed', b.dataset.f === prefs.filter);
+      b.querySelector('.n').textContent = counts[b.dataset.f] || '';
+    }
+    $('#clearDone').disabled = !done;
+    const empty = $('#empty');
+    empty.hidden = v.length > 0;
+    if (!v.length) {
+      empty.innerHTML = prefs.filter === 'done' ? '<b>○</b>Nothing completed yet.'
+        : tasks.length ? '<b>🎉</b>All done!' : '<b>✓</b>No tasks yet. Add one above.';
+    }
+    $('#foot').textContent = tasks.length ? `${todo} to do · ${done} done` : '';
+  }
+
+  /* ---------- Actions ---------- */
+  let toastTimer;
+  function toast(msg, undo) {
+    const el = $('#toast');
+    el.innerHTML = `<span>${esc(msg)}</span>` + (undo ? '<button type="button">Undo</button>' : '');
+    if (undo) el.querySelector('button').onclick = () => { undo(); el.classList.remove('show'); };
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), undo ? 6000 : 2500);
+  }
+
+  function withUndo(msg, fn) {
+    const before = tasks.map(t => ({ ...t }));
+    fn(); save(); render();
+    toast(msg, () => { tasks = before; save(); render(); });
+  }
+
+  const removeTask = id => withUndo('Task deleted', () => { tasks = tasks.filter(t => t.id !== id); });
+
+  function addTask() {
+    const ta = $('#new'), text = ta.value.replace(/\s+$/, '');
+    if (!text.trim()) return;
+    const t = { id: uid(), text, done: false, created: Date.now() };
+    prefs.newOnTop ? tasks.unshift(t) : tasks.push(t);
+    if (prefs.filter === 'done') { prefs.filter = 'all'; savePrefs(); }
+    save();
+    ta.value = ''; grow(ta);
+    render(t.id);
+    const li = list.querySelector(`[data-id="${t.id}"]`);
+    li?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  function closeEdits() {
+    for (const li of list.querySelectorAll('.task.editing')) li._finish?.(true);
+  }
+
+  function startEdit(id) {
+    closeEdits();
+    const li = list.querySelector(`[data-id="${id}"]`), t = byId(id);
+    if (!li || !t) return;
+    li.classList.add('editing');
+    const body = li.querySelector('.body');
+    body.classList.remove('md');
+    body.innerHTML =
+      '<textarea rows="1" aria-label="Edit task" enterkeyhint="done"></textarea><div class="toolbar"></div>' +
+      '<div class="edit-actions"><span class="hint">Enter saves · Shift+Enter new line · Esc cancels</span>' +
+      '<button type="button" class="btn" data-act="cancel">Cancel</button><button type="button" class="btn primary" data-act="save">Save</button></div>';
+    const ta = body.querySelector('textarea');
+    ta.value = t.text;
+    let blurTimer, closed = false;
+    const finish = commit => {
+      if (closed) return;
+      closed = true;
+      clearTimeout(blurTimer);
+      if (commit) {
+        const text = ta.value.replace(/\s+$/, '');
+        if (!text.trim()) return removeTask(id);
+        if (text !== t.text) { t.text = text; save(); }
+      }
+      render();
+    };
+    li._finish = finish;
+    setupEditor(ta, body.querySelector('.toolbar'), () => finish(true));
+    ta.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); finish(false); } });
+    body.querySelector('.edit-actions').addEventListener('mousedown', e => e.preventDefault());
+    body.querySelector('[data-act=cancel]').onclick = () => finish(false);
+    body.querySelector('[data-act=save]').onclick = () => finish(true);
+    body.addEventListener('focusout', e => {
+      if (body.contains(e.relatedTarget)) return;
+      blurTimer = setTimeout(() => finish(true), 200);
+    });
+    body.addEventListener('focusin', () => clearTimeout(blurTimer));
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+
+  list.addEventListener('change', e => {
+    if (!e.target.matches('.check input')) return;
+    const li = e.target.closest('.task'), t = byId(li.dataset.id);
+    t.done = e.target.checked;
+    t.doneAt = t.done ? Date.now() : undefined;
+    save();
+    li.classList.toggle('done', t.done);
+    const moves = prefs.filter !== 'all' || prefs.doneBottom;
+    if (moves) setTimeout(render, 350); else render();
+  });
+
+  list.addEventListener('click', e => {
+    const li = e.target.closest('.task');
+    if (!li) return;
+    const id = li.dataset.id;
+    if (e.target.closest('.del')) return removeTask(id);
+    const step = e.target.closest('input[data-line]');
+    if (step) {
+      const t = byId(id), lines = t.text.split('\n'), n = +step.dataset.line;
+      lines[n] = lines[n].replace(/\[([ xX])\]/, (_, c) => (c === ' ' ? '[x]' : '[ ]'));
+      t.text = lines.join('\n'); save();
+      step.closest('li').classList.toggle('on', step.checked);
+      return;
+    }
+    if (li.classList.contains('editing') || e.target.closest('a, .check, .handle')) return;
+    if (e.target.closest('.body') && !getSelection().toString()) startEdit(id);
+  });
+
+  // Drag to reorder with the handle (mouse and touch).
+  list.addEventListener('pointerdown', e => {
+    const handle = e.target.closest('.handle');
+    if (!handle || e.button > 0) return;
+    e.preventDefault();
+    closeEdits();
+    const li = list.querySelector(`[data-id="${handle.closest('.task').dataset.id}"]`);
+    const h = li.querySelector('.handle');
+    h.setPointerCapture(e.pointerId);
+    li.classList.add('dragging');
+    let lastY = e.clientY, raf = 0;
+    const place = () => {
+      for (const other of list.children) {
+        if (other === li) continue;
+        const r = other.getBoundingClientRect();
+        if (lastY < r.top + r.height / 2) { if (li.nextSibling !== other) list.insertBefore(li, other); return; }
+      }
+      if (list.lastChild !== li) list.appendChild(li);
+    };
+    const scroll = () => {
+      const edge = 70, y = lastY, H = innerHeight;
+      const dy = y < edge + 60 ? -8 : y > H - edge ? 8 : 0;
+      if (dy) { scrollBy(0, dy); place(); }
+      raf = requestAnimationFrame(scroll);
+    };
+    raf = requestAnimationFrame(scroll);
+    const move = ev => { lastY = ev.clientY; place(); };
+    const up = () => {
+      cancelAnimationFrame(raf);
+      h.removeEventListener('pointermove', move);
+      h.removeEventListener('pointerup', up);
+      h.removeEventListener('pointercancel', up);
+      li.classList.remove('dragging');
+      const ids = [...list.children].map(x => x.dataset.id), shown = new Set(ids);
+      const slots = tasks.reduce((a, t, i) => (shown.has(t.id) && a.push(i), a), []);
+      const next = tasks.slice();
+      slots.forEach((slot, k) => { next[slot] = byId(ids[k]); });
+      tasks = next; save(); render();
+    };
+    h.addEventListener('pointermove', move);
+    h.addEventListener('pointerup', up);
+    h.addEventListener('pointercancel', up);
+  });
+
+  $('#filters').addEventListener('click', e => {
+    const b = e.target.closest('[data-f]');
+    if (!b) return;
+    prefs.filter = b.dataset.f; savePrefs(); render();
+  });
+
+  $('#clearDone').addEventListener('click', () => {
+    const n = tasks.filter(t => t.done).length;
+    withUndo(`Cleared ${n} completed task${n === 1 ? '' : 's'}`, () => { tasks = tasks.filter(t => !t.done); });
+  });
+
+  const composer = $('#composer'), newTa = $('#new');
+  setupEditor(newTa, $('.toolbar', composer), addTask);
+  composer.addEventListener('submit', e => { e.preventDefault(); addTask(); newTa.focus(); });
+  $('.add', composer).addEventListener('mousedown', e => e.preventDefault());
+
+  const title = $('#title');
+  title.addEventListener('input', () => { prefs.title = title.value; document.title = title.value.trim() || 'Tasks'; savePrefs(); });
+  title.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); title.blur(); } });
+  title.addEventListener('blur', () => { if (!title.value.trim()) { title.value = prefs.title = 'Tasks'; savePrefs(); } });
+
+  addEventListener('storage', e => {
+    if (e.key === STORE && !list.querySelector('.editing')) { tasks = load(STORE, []); render(); }
+  });
+
+  /* ---------- Preferences ---------- */
+  const loadedFonts = new Set();
+  function loadFonts(families) {
+    const need = families.filter(g => g && !loadedFonts.has(g));
+    if (!need.length) return;
+    need.forEach(g => loadedFonts.add(g));
+    const l = document.createElement('link');
+    l.rel = 'stylesheet';
+    l.href = 'https://fonts.googleapis.com/css2?' + need.map(g => 'family=' + g).join('&') + '&display=swap';
+    document.head.appendChild(l);
+  }
+
+  function applyPrefs() {
+    const f = FONTS[prefs.font] || FONTS.system;
+    loadFonts([f.g]);
+    const root = document.documentElement;
+    root.style.setProperty('--font', f.css);
+    root.style.setProperty('--fs', Math.round(prefs.size * (f.scale || 1)) + 'px');
+    root.dataset.theme = prefs.theme;
+    document.body.classList.toggle('strike', prefs.strike);
+    title.value = prefs.title;
+    document.title = prefs.title.trim() || 'Tasks';
+    $('meta[name=theme-color]').content = getComputedStyle(document.body).backgroundColor;
+    // settings UI state
+    for (const b of $('#fonts').children) b.setAttribute('aria-pressed', b.dataset.font === prefs.font);
+    for (const b of $('#theme').children) b.setAttribute('aria-pressed', b.dataset.v === prefs.theme);
+    for (const c of document.querySelectorAll('[data-pref]')) c.checked = !!prefs[c.dataset.pref];
+    $('#size').value = prefs.size;
+    $('#sizeOut').textContent = prefs.size + ' px';
+  }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyPrefs);
+
+  $('#fonts').innerHTML = Object.entries(FONTS).map(([k, f]) =>
+    `<button type="button" data-font="${k}" style="font-family:${f.css.replace(/"/g, "'")}"><span class="aa">Aa</span><span class="nm">${f.label}</span></button>`).join('');
+  $('#preview').innerHTML = md('The quick brown fox jumps over the **lazy dog**.\n- [x] Looks good');
+
+  const dlg = $('#settings');
+  $('#openSettings').addEventListener('click', () => {
+    closeEdits();
+    loadFonts(Object.values(FONTS).map(f => f.g));
+    dlg.showModal();
+  });
+  $('#closeSettings').addEventListener('click', () => dlg.close());
+  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+  $('#fonts').addEventListener('click', e => {
+    const b = e.target.closest('[data-font]');
+    if (b) { prefs.font = b.dataset.font; savePrefs(); applyPrefs(); }
+  });
+  $('#theme').addEventListener('click', e => {
+    const b = e.target.closest('[data-v]');
+    if (b) { prefs.theme = b.dataset.v; savePrefs(); applyPrefs(); }
+  });
+  $('#size').addEventListener('input', e => { prefs.size = +e.target.value; savePrefs(); applyPrefs(); });
+  for (const c of document.querySelectorAll('[data-pref]')) {
+    c.addEventListener('change', () => { prefs[c.dataset.pref] = c.checked; savePrefs(); applyPrefs(); render(); });
+  }
+
+  /* ---------- Data ---------- */
+  $('#copyMd').addEventListener('click', async () => {
+    const text = `# ${prefs.title}\n\n` + tasks.map(t => {
+      const [first, ...rest] = t.text.split('\n');
+      return `- [${t.done ? 'x' : ' '}] ${first}` + rest.map(l => '\n  ' + l).join('');
+    }).join('\n') + '\n';
+    try { await navigator.clipboard.writeText(text); toast('Copied as Markdown'); }
+    catch { toast('Copy failed'); }
+  });
+  $('#exportJson').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify({ app: 'tasks', version: 1, title: prefs.title, tasks }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `tasks-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  $('#importJson').addEventListener('click', () => $('#importFile').click());
+  $('#importFile').addEventListener('change', async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      const arr = Array.isArray(data) ? data : data.tasks;
+      if (!Array.isArray(arr)) throw new Error('no tasks');
+      const imported = arr.filter(t => t && typeof t.text === 'string')
+        .map(t => ({ id: typeof t.id === 'string' ? t.id : uid(), text: t.text, done: !!t.done, created: t.created }));
+      if (!confirm(`Replace your ${tasks.length} tasks with ${imported.length} imported tasks?`)) return;
+      withUndo(`Imported ${imported.length} tasks`, () => { tasks = imported; });
+      dlg.close();
+    } catch { toast('That file is not a tasks backup'); }
+  });
+
+  applyPrefs();
+  render();
+
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
